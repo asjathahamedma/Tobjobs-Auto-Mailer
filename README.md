@@ -5,7 +5,7 @@ A web-only job-search workspace for TopJobs.lk. It uses Next.js for the website,
 ## What is included
 
 - Email/password registration and sign-in using Supabase Auth; no Google OAuth.
-- User-scoped settings and candidate profiles, education and work history, an editable answer bank, private PDF resume profiles with authenticated preview and keyword extraction, and RLS-protected job, search, application, and activity records.
+- User-scoped settings and candidate profiles, education and work history, an editable answer bank, private PDF resume profiles with authenticated preview and keyword extraction, and RLS-protected job, search, application, and activity records. Uploading a resume fills empty candidate-profile fields with detected roles, skills, seniority, and explicitly stated experience; existing values are preserved for review.
 - TopJobs.lk category and advert scraping with existing weighted keyword matching.
 - Dashboard with recent runs, matched jobs, and a match rate based on jobs reviewed in the most recent 1,000 runs. A fit score is raw points, not a hiring probability.
 - AI-assisted (with deterministic template fallback) editable email and cover-letter drafts; the resume is attached only after checking the explicit approval box and choosing **Send approved email**. AI-generated content is a draft and must be checked for factual accuracy before sending.

@@ -133,6 +133,98 @@ def _default_profile() -> dict[str, Any]:
     }
 
 
+def _auto_fill_profile_from_resume(
+    db: SupabaseRest,
+    user: AuthenticatedUser,
+    resume_profile: dict[str, Any],
+) -> list[str]:
+    existing_rows = db.request(
+        "GET",
+        "bot_profiles",
+        params={
+            **_user_filter(user),
+            "select": "id,name,role,summary,target_roles,include_keywords,exclude_keywords,seniority_level,years_experience,domains,strengths,preferred_locations,remote_preference,daily_apply_cap,min_match_score,active",
+            "order": "created_at.asc",
+            "limit": 1,
+        },
+    )
+    existing = existing_rows[0] if existing_rows else {}
+    skills = resume_profile.get("core_skills") or []
+    derived = {
+        "role": (resume_profile.get("target_roles") or resume_profile.get("title_keywords") or [""])[0],
+        "summary": (
+            f"Resume highlights include skills and tools such as {', '.join(skills[:8])}."
+            if skills
+            else ""
+        ),
+        "target_roles": resume_profile.get("target_roles") or [],
+        "include_keywords": resume_profile.get("include_keywords") or [],
+        "seniority_level": resume_profile.get("seniority_level") or "unspecified",
+        "years_experience": resume_profile.get("years_experience") or 0,
+        "domains": resume_profile.get("domains") or [],
+        "strengths": skills,
+    }
+
+    changes: dict[str, Any] = {}
+    for field in ("role", "summary", "target_roles", "include_keywords", "domains", "strengths"):
+        if not existing.get(field) and derived[field]:
+            changes[field] = derived[field]
+    if existing.get("seniority_level") in (None, "", "unspecified") and derived["seniority_level"] != "unspecified":
+        changes["seniority_level"] = derived["seniority_level"]
+    if not existing.get("years_experience") and derived["years_experience"]:
+        changes["years_experience"] = derived["years_experience"]
+
+    if not changes:
+        return []
+
+    if existing_rows:
+        db.request(
+            "PATCH",
+            "bot_profiles",
+            params={**_user_filter(user), "id": f"eq.{existing['id']}"},
+            body=changes,
+            prefer="return=minimal",
+        )
+    else:
+        profile = _default_profile()
+        profile.update(
+            {
+                "headline": derived["role"],
+                "summary": derived["summary"],
+                "target_roles": derived["target_roles"],
+                "include_keywords": derived["include_keywords"],
+                "seniority_level": derived["seniority_level"],
+                "years_experience": derived["years_experience"],
+                "domains": derived["domains"],
+                "strengths": derived["strengths"],
+            }
+        )
+        db.request(
+            "POST",
+            "bot_profiles",
+            body={
+                "user_id": user.id,
+                "name": profile["full_name"],
+                "role": profile["headline"],
+                "summary": profile["summary"],
+                "target_roles": profile["target_roles"],
+                "include_keywords": profile["include_keywords"],
+                "exclude_keywords": profile["exclude_keywords"],
+                "seniority_level": profile["seniority_level"],
+                "years_experience": profile["years_experience"],
+                "domains": profile["domains"],
+                "strengths": profile["strengths"],
+                "preferred_locations": profile["preferred_locations"],
+                "remote_preference": profile["remote_preference"],
+                "daily_apply_cap": profile["daily_apply_cap"],
+                "min_match_score": profile["min_match_score"],
+                "active": profile["active"],
+            },
+            prefer="return=minimal",
+        )
+    return list(changes)
+
+
 def _add_application_event(
     db: SupabaseRest,
     user: AuthenticatedUser,
@@ -1242,7 +1334,9 @@ async def upload_resume(
         "extracted_text_length": len(extracted),
     }
     rows = db.request("POST", "resumes", body=payload, prefer="return=representation")
-    return _one(rows, "Could not save resume profile.")
+    saved_resume = _one(rows, "Could not save resume profile.")
+    profile_fields_filled = _auto_fill_profile_from_resume(db, user, profile)
+    return {**saved_resume, "profile_fields_filled": profile_fields_filled}
 
 
 @app.get("/api/resumes/{resume_id}/file")

@@ -78,6 +78,82 @@ class WebFeatureTests(unittest.TestCase):
         self.assertIn("Why us?", answer["question"])
         self.assertEqual(database.calls[-1][3]["user_id"], "user-1")
 
+    def test_resume_upload_fills_only_empty_candidate_profile_fields(self):
+        class FakeDatabase:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, table, *, params=None, body=None, **kwargs):
+                self.calls.append((method, table, params, body))
+                if method == "GET" and table == "bot_profiles":
+                    return [{
+                        "id": "profile-1",
+                        "name": "Ava Lee",
+                        "role": "",
+                        "summary": "My existing summary.",
+                        "target_roles": [],
+                        "include_keywords": [],
+                        "seniority_level": "unspecified",
+                        "years_experience": 0,
+                        "domains": [],
+                        "strengths": [],
+                    }]
+                return []
+
+        database = FakeDatabase()
+        fields = api_main._auto_fill_profile_from_resume(
+            database,
+            AuthenticatedUser("user-1", "ava@example.com", "token"),
+            {
+                "target_roles": ["Data Engineer"],
+                "title_keywords": ["Data Engineer"],
+                "include_keywords": ["Data Engineer", "python"],
+                "core_skills": ["python", "sql"],
+                "domains": ["data engineering"],
+                "seniority_level": "senior",
+                "years_experience": 5,
+            },
+        )
+
+        patch_call = database.calls[-1]
+        self.assertEqual(fields, ["role", "target_roles", "include_keywords", "domains", "strengths", "seniority_level", "years_experience"])
+        self.assertEqual(patch_call[0:2], ("PATCH", "bot_profiles"))
+        self.assertEqual(patch_call[2]["user_id"], "eq.user-1")
+        self.assertNotIn("summary", patch_call[3])
+        self.assertEqual(patch_call[3]["role"], "Data Engineer")
+
+    def test_resume_upload_creates_profile_from_extracted_fields_when_missing(self):
+        class FakeDatabase:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, table, *, params=None, body=None, **kwargs):
+                self.calls.append((method, table, params, body))
+                if method == "GET" and table == "bot_profiles":
+                    return []
+                return []
+
+        database = FakeDatabase()
+        fields = api_main._auto_fill_profile_from_resume(
+            database,
+            AuthenticatedUser("user-1", "ava@example.com", "token"),
+            {
+                "target_roles": ["Software Engineer"],
+                "include_keywords": ["Software Engineer", "python"],
+                "core_skills": ["python"],
+                "domains": ["software engineering"],
+                "seniority_level": "unspecified",
+                "years_experience": 0,
+            },
+        )
+
+        post_call = database.calls[-1]
+        self.assertEqual(fields, ["role", "summary", "target_roles", "include_keywords", "domains", "strengths"])
+        self.assertEqual(post_call[0:2], ("POST", "bot_profiles"))
+        self.assertEqual(post_call[3]["user_id"], "user-1")
+        self.assertEqual(post_call[3]["role"], "Software Engineer")
+        self.assertEqual(post_call[3]["strengths"], ["python"])
+
     def test_education_work_and_application_events_are_user_scoped(self):
         class FakeDatabase:
             def __init__(self):

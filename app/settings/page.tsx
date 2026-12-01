@@ -40,6 +40,7 @@ type Resume = {
   years_experience?: number;
   core_skills?: string[];
   domains?: string[];
+  profile_fields_filled?: string[];
 };
 type AIUsage = { date: string; providers: Record<string, { input_tokens: number; output_tokens: number }> };
 type SettingsResponse = Settings & { profile: { display_name: string } };
@@ -136,7 +137,10 @@ export default function SettingsPage() {
           ...current,
           selected_resume_id: current.selected_resume_id || uploaded[0].id,
         }));
-        setNotice(`Uploaded ${uploaded.length} resume${uploaded.length === 1 ? "" : "s"}.`);
+        const filledFields = uploaded.some((resume) => resume.profile_fields_filled?.length);
+        setNotice(filledFields
+          ? `Uploaded ${uploaded.length} resume${uploaded.length === 1 ? "" : "s"} and filled empty profile fields from detected resume details. Review them on your Profile page.`
+          : `Uploaded ${uploaded.length} resume${uploaded.length === 1 ? "" : "s"}. Existing profile fields were preserved.`);
       }
       if (failures.length) setError(`Could not upload ${failures.join(" ")}`);
       if (!uploaded.length && !failures.length) setError("No resumes were uploaded.");
