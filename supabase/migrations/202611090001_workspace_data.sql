@@ -5,7 +5,8 @@ alter table public.bot_profiles
   add column if not exists seniority_level text not null default 'mid',
   add column if not exists years_experience integer not null default 0,
   add column if not exists domains text[] not null default '{}',
-  add column if not exists min_match_score integer not null default 4;
+  add column if not exists min_match_score integer not null default 4,
+  add column if not exists active boolean not null default true;
 alter table public.bot_profiles
   alter column seniority_level set default 'unspecified';
 
@@ -173,3 +174,5 @@ create policy "Users manage their resume variants"
 on public.resume_variants for all to authenticated
 using (user_id = (select auth.uid()))
 with check (user_id = (select auth.uid()));
+
+notify pgrst, 'reload schema';
