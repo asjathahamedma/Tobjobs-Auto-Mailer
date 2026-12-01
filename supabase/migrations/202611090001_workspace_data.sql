@@ -80,6 +80,25 @@ create table if not exists public.ai_usage (
   created_at timestamptz not null default now()
 );
 
+create unique index if not exists applications_id_user_uidx on public.applications (id, user_id);
+
+create table if not exists public.resume_variants (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  application_id uuid not null,
+  resume_id uuid not null,
+  title text not null,
+  content jsonb not null default '{}'::jsonb,
+  status text not null default 'draft' check (status in ('draft', 'reviewed')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  foreign key (application_id, user_id)
+    references public.applications(id, user_id) on delete cascade,
+  foreign key (resume_id, user_id)
+    references public.resumes(id, user_id) on delete cascade,
+  unique (id, user_id)
+);
+
 create index if not exists bot_profiles_user_created_idx on public.bot_profiles (user_id, created_at desc);
 create index if not exists education_user_created_idx on public.education (user_id, created_at desc);
 create index if not exists work_experience_user_created_idx on public.work_experience (user_id, created_at desc);
@@ -87,6 +106,7 @@ create index if not exists answer_bank_user_created_idx on public.answer_bank (u
 create index if not exists application_events_user_created_idx on public.application_events (user_id, created_at desc);
 create index if not exists application_events_application_created_idx on public.application_events (application_id, created_at desc);
 create index if not exists ai_usage_user_created_idx on public.ai_usage (user_id, created_at desc);
+create index if not exists resume_variants_user_application_idx on public.resume_variants (user_id, application_id, created_at desc);
 
 drop trigger if exists bot_profiles_updated_at on public.bot_profiles;
 create trigger bot_profiles_updated_at before update on public.bot_profiles
@@ -96,12 +116,17 @@ drop trigger if exists answer_bank_updated_at on public.answer_bank;
 create trigger answer_bank_updated_at before update on public.answer_bank
 for each row execute function public.set_updated_at();
 
+drop trigger if exists resume_variants_updated_at on public.resume_variants;
+create trigger resume_variants_updated_at before update on public.resume_variants
+for each row execute function public.set_updated_at();
+
 alter table public.bot_profiles enable row level security;
 alter table public.education enable row level security;
 alter table public.work_experience enable row level security;
 alter table public.answer_bank enable row level security;
 alter table public.application_events enable row level security;
 alter table public.ai_usage enable row level security;
+alter table public.resume_variants enable row level security;
 
 drop policy if exists "Users manage their bot profiles" on public.bot_profiles;
 create policy "Users manage their bot profiles"
@@ -141,4 +166,10 @@ using (user_id = (select auth.uid()));
 drop policy if exists "Users record their AI usage" on public.ai_usage;
 create policy "Users record their AI usage"
 on public.ai_usage for insert to authenticated
+with check (user_id = (select auth.uid()));
+
+drop policy if exists "Users manage their resume variants" on public.resume_variants;
+create policy "Users manage their resume variants"
+on public.resume_variants for all to authenticated
+using (user_id = (select auth.uid()))
 with check (user_id = (select auth.uid()));

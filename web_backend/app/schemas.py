@@ -220,3 +220,32 @@ class ApplicationDraft(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     email: str = Field(min_length=1, max_length=20000)
     cover_letter: str = Field(min_length=1, max_length=30000)
+
+
+class ResumeVariantSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    skill_indices: list[int] = Field(default_factory=list, max_length=60)
+    work_experience_ids: list[str] = Field(default_factory=list, max_length=30)
+    education_ids: list[str] = Field(default_factory=list, max_length=30)
+
+
+class ResumeVariantUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["draft", "reviewed"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class ResumeEvidenceItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: str = Field(min_length=1, max_length=150)
+    evidence: str = Field(min_length=1, max_length=500)
+
+
+class ResumeAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_roles: list[ResumeEvidenceItem] = Field(default_factory=list, max_length=20)
+    skills: list[ResumeEvidenceItem] = Field(default_factory=list, max_length=60)
+    domains: list[ResumeEvidenceItem] = Field(default_factory=list, max_length=20)
+    seniority: ResumeEvidenceItem | None = None
+    years_experience: int | None = Field(default=None, ge=0, le=60)
+    years_evidence: str | None = Field(default=None, max_length=100)

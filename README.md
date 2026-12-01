@@ -1,14 +1,15 @@
 # TopJobs Auto Mailer — Web
 
-A web-only job-search workspace for TopJobs.lk. It uses Next.js for the website, Supabase for sign-in and private user data, and a separate FastAPI service for scraping and Gmail SMTP. The search is started manually; the app does not submit website applications or send email without your explicit review and approval.
+A web-only job-search workspace for TopJobs.lk. It uses Next.js for the website, Supabase for sign-in and private user data, and a separate FastAPI service for scraping and Gmail SMTP. Searches are started manually. By default, application emails require your explicit review and approval; optional automatic email sending is off unless you explicitly enable it in Settings. The app does not submit website application forms.
 
 ## What is included
 
 - Email/password registration and sign-in using Supabase Auth; no Google OAuth.
-- User-scoped settings, manageable private PDF resume profiles with authenticated preview and keyword extraction, and RLS-protected job, search, and application records.
+- User-scoped settings and candidate profiles, education and work history, an editable answer bank, private PDF resume profiles with authenticated preview and keyword extraction, and RLS-protected job, search, application, and activity records.
 - TopJobs.lk category and advert scraping with existing weighted keyword matching.
 - Dashboard with recent runs, matched jobs, and a match rate based on jobs reviewed in the most recent 1,000 runs. A fit score is raw points, not a hiring probability.
-- Editable email and cover-letter drafts; the resume is attached only after checking the explicit approval box and choosing **Send approved email**.
+- AI-assisted (with deterministic template fallback) editable email and cover-letter drafts; the resume is attached only after checking the explicit approval box and choosing **Send approved email**. AI-generated content is a draft and must be checked for factual accuracy before sending.
+- Application-specific resume variants select and reorder facts already present in your resume/profile. Review a variant before exporting its printable HTML document; use the browser print dialog to save it as PDF.
 - Gmail App Password encryption on the API server using Fernet. The password is never returned to the browser or written to application logs.
 - Next.js and FastAPI deployed together with Vercel Services, plus a Vercel Queues daemon for durable search work.
 
@@ -19,7 +20,7 @@ PDFs must contain extractable text; scanned-image resume OCR is not provided. Jo
 ### 1. Create Supabase resources
 
 1. Create a Supabase project.
-2. In the Supabase SQL Editor, run `supabase/migrations/202611010001_initial_web_schema.sql` (or use the Supabase CLI to link the project and run `supabase db push`).
+2. In the Supabase SQL Editor, run `supabase/migrations/202611010001_initial_web_schema.sql`, then run `supabase/migrations/202611090001_workspace_data.sql` for existing projects. The second migration adds structured candidate-profile fields, education, work experience, answer bank, application activity, AI usage, and resume variants with user-scoped RLS. For a new project, running both is safe. Alternatively, link the project and run `supabase db push`.
 3. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:3000` and allow `http://localhost:3000/auth/callback`. For production, add the deployed Vercel origin and its `/auth/callback` URL.
 4. Copy the project URL, anon/publishable key, and service-role key from the project API settings. The service-role key is for the API server only.
 
@@ -58,23 +59,22 @@ Never put the service-role key or encryption key in a `NEXT_PUBLIC_` variable, t
 
 ### 3. Install and start
 
-In one terminal:
-
-```bash
-npm ci
-npm run dev
-```
-
-In another terminal, from the repository root:
+Install dependencies once from the repository root:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r web_backend/requirements.txt
-python -m uvicorn web_backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+npm ci
 ```
 
-On Windows, activate the virtual environment with `.venv\Scripts\activate` in PowerShell instead. Open `http://localhost:3000`, register, upload a resume, save your search preferences, and run a search.
+On Windows, activate the virtual environment with `.venv\Scripts\activate` in PowerShell instead. Start both the FastAPI backend and Next.js frontend with one command:
+
+```bash
+npm run dev:all
+```
+
+Open `http://localhost:3000`, register, upload a resume, save your search preferences, and run a search. The backend health endpoint is `http://127.0.0.1:8000/health`. Stop both services with Ctrl+C.
 
 ## Deploy frontend, API, and worker on Vercel
 

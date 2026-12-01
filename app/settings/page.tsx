@@ -173,6 +173,22 @@ export default function SettingsPage() {
     }
   }
 
+  async function analyzeResume(id: string) {
+    setBusy(`analyze:${id}`);
+    setError("");
+    try {
+      const result = await api<Resume & { analysis_mode: string }>(`/api/resumes/${id}/analyze`, { method: "POST" });
+      setResumes((current) => current.map((resume) => resume.id === id ? result : resume));
+      setNotice(result.analysis_mode === "ai_evidence_verified"
+        ? "AI analysis completed with source-text evidence checks. Review the extracted fields."
+        : "Keyword analysis completed. Review the extracted fields.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not analyze resume.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function saveMailer(event: FormEvent) {
     event.preventDefault();
     setBusy("mailer");
@@ -245,6 +261,9 @@ export default function SettingsPage() {
               </button>
               <button className="button secondary" type="button" onClick={() => void extractKeywords(resume.id)} disabled={busy === `keywords:${resume.id}`}>
                 {busy === `keywords:${resume.id}` ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />}Extract keywords
+              </button>
+              <button className="button secondary" type="button" onClick={() => void analyzeResume(resume.id)} disabled={busy === `analyze:${resume.id}`}>
+                {busy === `analyze:${resume.id}` ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />}Analyze profile
               </button>
               <button className="button danger" type="button" onClick={() => void deleteResume(resume)} disabled={busy === `delete:${resume.id}`}>
                 {busy === `delete:${resume.id}` ? <LoaderCircle className="spin" size={16} /> : <Trash2 size={16} />}Delete profile

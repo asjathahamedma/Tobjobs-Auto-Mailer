@@ -124,6 +124,7 @@ def run_topjobs_search(settings, profiles, previously_applied, on_job, on_progre
                 profiles=profile_map,
                 minimum_fit_score=settings["minimum_fit_score"],
                 require_remote=settings.get("require_remote", False),
+                preferred_locations=settings.get("preferred_locations", []),
                 excluded_title_keywords=settings.get("exclude_keywords", []),
                 excluded_seniority_keywords=[],
                 level_keywords=[],

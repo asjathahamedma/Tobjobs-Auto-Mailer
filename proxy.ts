@@ -23,7 +23,7 @@ export async function proxy(request: NextRequest) {
   });
   const { data, error } = await supabase.auth.getUser();
   const authenticated = !error && Boolean(data.user);
-  const protectedPath = ["/dashboard", "/jobs", "/applications", "/settings"].some(
+  const protectedPath = ["/dashboard", "/jobs", "/applications", "/profile", "/answer-bank", "/settings"].some(
     (path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`),
   );
   if (protectedPath && !authenticated) {
@@ -46,5 +46,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/dashboard/:path*", "/jobs/:path*", "/applications/:path*", "/settings/:path*"],
+  matcher: ["/login", "/dashboard/:path*", "/jobs/:path*", "/applications/:path*", "/profile/:path*", "/answer-bank/:path*", "/settings/:path*"],
 };

@@ -78,6 +78,189 @@ class WebFeatureTests(unittest.TestCase):
         self.assertIn("Why us?", answer["question"])
         self.assertEqual(database.calls[-1][3]["user_id"], "user-1")
 
+    def test_education_work_and_application_events_are_user_scoped(self):
+        class FakeDatabase:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, table, *, params=None, body=None, **kwargs):
+                self.calls.append((method, table, params, body))
+                if method == "POST" and table in {"education", "work_experience", "application_events"}:
+                    return [{"id": f"{table}-1", **(body or {})}]
+                if method == "GET" and table == "applications":
+                    return [{"id": "application-1"}]
+                if method == "GET" and table == "application_events":
+                    return [{"id": "event-1", "event_type": "note", "details": "Follow up"}]
+                if method == "DELETE":
+                    return [{"id": params["id"].removeprefix("eq.")}]
+                return []
+
+        user = AuthenticatedUser("user-1", "user@example.com", "access-token")
+        database = FakeDatabase()
+        education = api_main.create_education(
+            api_main.EducationEntry(school="Example University", degree="BS", start_year=2018, end_year=2022),
+            user,
+            database,
+        )
+        experience = api_main.create_work_experience(
+            api_main.WorkExperienceEntry(company="Example", role="Engineer", achievements=["Delivered feature"]),
+            user,
+            database,
+        )
+        event = api_main.create_application_event(
+            "application-1",
+            api_main.ApplicationEventCreate(details="Follow up next week"),
+            user,
+            database,
+        )
+        events = api_main.list_application_events("application-1", user, database)
+
+        self.assertEqual(education["school"], "Example University")
+        self.assertEqual(experience["company"], "Example")
+        self.assertEqual(event["details"], "Follow up next week")
+        self.assertEqual(events[0]["id"], "event-1")
+        for method, table, params, body in database.calls:
+            if table in {"education", "work_experience", "application_events", "applications"} and params:
+                self.assertEqual(params.get("user_id"), "eq.user-1")
+            if method == "POST" and table in {"education", "work_experience", "application_events"}:
+                self.assertEqual(body["user_id"], "user-1")
+
+    def test_resume_variant_uses_only_selected_stored_facts_and_is_user_scoped(self):
+        class FakeDatabase:
+            def __init__(self):
+                self.variant_body = None
+
+            def request(self, method, table, *, params=None, body=None, **kwargs):
+                if method == "GET" and table == "applications":
+                    return [{"id": "application-1", "job_id": "job-1", "job_listings": {
+                        "title": "Engineer", "company": "Example", "description": "Python role",
+                    }}]
+                if method == "GET" and table == "job_matches":
+                    return [{"resume_id": "resume-1"}]
+                if method == "GET" and table == "user_settings":
+                    return []
+                if method == "GET" and table == "resumes":
+                    return [{
+                        "id": "resume-1",
+                        "storage_path": "user-1/resume.pdf",
+                        "file_name": "resume.pdf",
+                        "label": "Master resume",
+                        "summary": "Engineer with Python experience.",
+                        "title_keywords": ["Engineer"],
+                        "description_keywords": ["Python", "SQL"],
+                        "core_skills": ["Python", "SQL"],
+                        "include_keywords": [],
+                    }]
+                if method == "GET" and table == "bot_profiles":
+                    return []
+                if method == "GET" and table == "work_experience":
+                    return [{"id": "work-1", "company": "Example", "role": "Engineer", "achievements": ["Built API"]}]
+                if method == "GET" and table == "education":
+                    return [{"id": "edu-1", "school": "Example University", "degree": "BS", "field_of_study": "CS"}]
+                if method == "POST" and table == "resume_variants":
+                    self.variant_body = body
+                    return [{"id": "variant-1", **body}]
+                if method == "POST" and table == "application_events":
+                    return None
+                raise AssertionError(f"Unexpected database request: {method} {table}")
+
+            def storage_request(self, method, path):
+                self.storage_path = path
+                return SimpleNamespace(content=b"%PDF-1.4 test resume")
+
+        database = FakeDatabase()
+        user = AuthenticatedUser("user-1", "user@example.com", "access-token")
+        selection = api_main.ResumeVariantSelection(
+            skill_indices=[0],
+            work_experience_ids=["work-1"],
+            education_ids=["edu-1"],
+        )
+        with (
+            patch.object(api_main, "_extract_resume_text", return_value="Engineer Python"),
+            patch.object(api_main, "get_settings", return_value=SimpleNamespace(groq_api_key="server-key", gemini_api_key="")),
+            patch.object(api_main, "run_structured_task", return_value=selection) as ai_call,
+        ):
+            result = api_main.create_resume_variant("application-1", user, database)
+
+        self.assertEqual(result["id"], "variant-1")
+        self.assertEqual(database.variant_body["user_id"], "user-1")
+        self.assertEqual(database.variant_body["content"]["skills"], ["Python"])
+        self.assertEqual(database.variant_body["content"]["work_experience"][0]["id"], "work-1")
+        self.assertEqual(database.variant_body["content"]["education"][0]["id"], "edu-1")
+        self.assertEqual(ai_call.call_args.kwargs["usage_callback"] is not None, True)
+
+    def test_resume_variant_export_escapes_untrusted_resume_text(self):
+        rendered = api_main._render_resume_variant_html({
+            "title": "Resume",
+            "full_name": "<script>alert(1)</script>",
+            "headline": "",
+            "summary": "Safe <img src=x onerror=alert(1)>",
+            "skills": ["<script>"],
+            "work_experience": [],
+            "education": [],
+        })
+        self.assertNotIn("<script>", rendered)
+        self.assertIn("&lt;script&gt;", rendered)
+        self.assertIn("&lt;img", rendered)
+
+    def test_resume_analysis_persists_only_evidence_backed_ai_fields(self):
+        class FakeDatabase:
+            def request(self, method, table, *, params=None, body=None, **kwargs):
+                if method == "GET" and table == "resumes":
+                    return [{"id": "resume-1", "storage_path": "user-1/resume.pdf", "file_name": "resume.pdf"}]
+                if method == "GET" and table == "user_settings":
+                    return [{"settings": {"enable_ai_features": True}}]
+                if method == "PATCH" and table == "resumes":
+                    self.body = body
+                    return [{"id": "resume-1", **body}]
+                if method == "POST" and table == "ai_usage":
+                    return None
+                return []
+
+            def storage_request(self, method, path):
+                return SimpleNamespace(content=b"%PDF-1.4 test resume")
+
+        database = FakeDatabase()
+        analysis = api_main.ResumeAnalysis(
+            target_roles=[{"value": "Data Engineer", "evidence": "Data Engineer"}],
+            skills=[{"value": "Python", "evidence": "Python"}],
+            domains=[],
+            seniority={"value": "Senior", "evidence": "Senior Data Engineer"},
+            years_experience=5,
+            years_evidence="5 years of experience",
+        )
+        with (
+            patch.object(api_main, "_extract_resume_text", return_value="Senior Data Engineer with Python and 5 years of experience."),
+            patch.object(api_main, "get_settings", return_value=SimpleNamespace(groq_api_key="server-key", gemini_api_key="")),
+            patch.object(api_main, "run_structured_task", return_value=analysis),
+        ):
+            result = api_main.analyze_resume(
+                "resume-1",
+                AuthenticatedUser("user-1", "user@example.com", "access-token"),
+                database,
+            )
+        self.assertEqual(result["analysis_mode"], "ai_evidence_verified")
+        self.assertIn("Python", database.body["core_skills"])
+        self.assertEqual(database.body["years_experience"], 5)
+        self.assertEqual(database.body["seniority_level"], "Senior")
+
+    def test_resume_analysis_rejects_non_source_evidence(self):
+        analysis = api_main.ResumeAnalysis(
+            target_roles=[{"value": "Director", "evidence": "Director of the company"}],
+        )
+        with self.assertRaises(ValueError):
+            api_main._validate_resume_analysis_evidence("Python developer", analysis)
+
+    def test_resume_analysis_rejects_value_not_supported_by_cited_evidence(self):
+        analysis = api_main.ResumeAnalysis(
+            skills=[{"value": "Python", "evidence": "Experienced software developer"}],
+        )
+        with self.assertRaises(ValueError):
+            api_main._validate_resume_analysis_evidence(
+                "Experienced software developer",
+                analysis,
+            )
+
     def test_resume_preview_is_private_and_scoped_to_the_current_user(self):
         class FakeDatabase:
             def request(self, method, table, *, params=None, **kwargs):

@@ -273,6 +273,47 @@ class ApplicationEvent(Base):
     )
 
 
+class ResumeVariant(Base):
+    __tablename__ = "resume_variants"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("applications.id", ondelete="CASCADE"), nullable=False
+    )
+    resume_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["application_id", "user_id"],
+            ["applications.id", "applications.user_id"],
+            ondelete="CASCADE",
+            name="fk_resume_variants_application_user",
+        ),
+        ForeignKeyConstraint(
+            ["resume_id", "user_id"],
+            ["resume_profiles.id", "resume_profiles.user_id"],
+            ondelete="CASCADE",
+            name="fk_resume_variants_resume_user",
+        ),
+        Index("ix_resume_variants_user_application", "user_id", "application_id", "created_at"),
+        CheckConstraint("status in ('draft', 'reviewed')", name="resume_variant_status_valid"),
+    )
+
+
 class ResumeFile(Base):
     __tablename__ = "resume_files"
 
@@ -436,6 +477,7 @@ class Application(Base):
             name="fk_applications_run_user",
         ),
         UniqueConstraint("user_id", "job_id", name="uq_applications_user_job"),
+        UniqueConstraint("id", "user_id", name="uq_applications_id_user"),
         UniqueConstraint("user_id", "idempotency_key", name="uq_applications_user_idempotency"),
         CheckConstraint("score >= 0", name="application_score_nonnegative"),
         CheckConstraint(

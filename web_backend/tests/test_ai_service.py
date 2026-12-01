@@ -74,6 +74,30 @@ class AIServicesTests(unittest.TestCase):
             self.assertEqual(second.role, "developer")
             self.assertEqual(provider_call.call_count, 1)
 
+    def test_usage_callback_receives_provider_token_metrics(self):
+        usage = []
+        with patch("web_backend.app.ai._request_provider_completion", return_value={
+            "provider": "groq",
+            "model": "llama-3.3-70b-versatile",
+            "content": '{"role": "developer", "summary": "grounded"}',
+            "input_tokens": 12,
+            "output_tokens": 5,
+            "latency_ms": 50,
+        }):
+            run_structured_task(
+                "usage-test",
+                "Return role and summary.",
+                {"title": "Developer"},
+                ExampleSchema,
+                user_id="user-1",
+                provider_order=["groq"],
+                usage_callback=usage.append,
+            )
+        self.assertEqual(len(usage), 1)
+        self.assertEqual(usage[0]["provider"], "groq")
+        self.assertEqual(usage[0]["input_tokens"], 12)
+        self.assertEqual(usage[0]["user_id"], "user-1")
+
     def test_budget_throttling_rejects_over_limit(self):
         from web_backend.app.ai import _reserve_tokens
 

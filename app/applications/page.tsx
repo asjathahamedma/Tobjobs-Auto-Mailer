@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, CircleAlert, FileText, History, LoaderCircle, MailCheck, Plus, WandSparkles } from "lucide-react";
+import { Check, CircleAlert, Download, FileCheck, FilePlus2, FileText, History, LoaderCircle, MailCheck, Plus, WandSparkles } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { api, jsonBody } from "@/lib/api";
+import { api, apiBlob, jsonBody } from "@/lib/api";
 import { Toast } from "@/components/Toast";
 
 type Application = {
@@ -19,6 +19,18 @@ type Application = {
 };
 type Page<T> = { items: T[] };
 type ApplicationEvent = { id: string; event_type: string; details: string; created_at: string };
+type ResumeVariant = {
+  id: string;
+  title: string;
+  status: "draft" | "reviewed";
+  content: {
+    summary: string;
+    skills: string[];
+    work_experience: { role: string; company: string; summary: string; achievements: string[] }[];
+    education: { school: string; degree: string; field_of_study: string }[];
+    generation_mode: string;
+  };
+};
 
 export default function ApplicationsPage() {
   const [items, setItems] = useState<Application[]>([]);
@@ -29,6 +41,9 @@ export default function ApplicationsPage() {
   const [activityById, setActivityById] = useState<Record<string, ApplicationEvent[]>>({});
   const [activityOpen, setActivityOpen] = useState<Record<string, boolean>>({});
   const [activityDraft, setActivityDraft] = useState<Record<string, string>>({});
+  const [variantsById, setVariantsById] = useState<Record<string, ResumeVariant[]>>({});
+  const [variantsOpen, setVariantsOpen] = useState<Record<string, boolean>>({});
+  const [variantBusy, setVariantBusy] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     try {
@@ -87,6 +102,67 @@ export default function ApplicationsPage() {
     }
   }
 
+  async function toggleVariants(applicationId: string) {
+    const opening = !variantsOpen[applicationId];
+    setVariantsOpen((current) => ({ ...current, [applicationId]: opening }));
+    if (opening && !variantsById[applicationId]) {
+      try {
+        const variants = await api<ResumeVariant[]>(`/api/applications/${applicationId}/resume-variants`);
+        setVariantsById((current) => ({ ...current, [applicationId]: variants }));
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Could not load resume variants.");
+      }
+    }
+  }
+
+  async function createVariant(applicationId: string) {
+    setVariantBusy((current) => ({ ...current, [applicationId]: "create" }));
+    setError("");
+    try {
+      const variant = await api<ResumeVariant>(`/api/applications/${applicationId}/resume-variants`, { method: "POST" });
+      setVariantsById((current) => ({ ...current, [applicationId]: [variant, ...(current[applicationId] || [])] }));
+      setNotice(variant.content.generation_mode === "ai_selected_verified_facts"
+        ? "Tailored variant created from verified resume facts. Review it before exporting."
+        : "Variant created from your stored resume facts. Review it before exporting.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create resume variant.");
+    } finally {
+      setVariantBusy((current) => ({ ...current, [applicationId]: "" }));
+    }
+  }
+
+  async function markVariantReviewed(applicationId: string, variant: ResumeVariant) {
+    setVariantBusy((current) => ({ ...current, [applicationId]: variant.id }));
+    try {
+      const updated = await api<ResumeVariant>(`/api/resume-variants/${variant.id}`, {
+        method: "PATCH",
+        body: jsonBody({ status: "reviewed" }),
+      });
+      setVariantsById((current) => ({
+        ...current,
+        [applicationId]: (current[applicationId] || []).map((item) => item.id === variant.id ? updated : item),
+      }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not mark variant reviewed.");
+    } finally {
+      setVariantBusy((current) => ({ ...current, [applicationId]: "" }));
+    }
+  }
+
+  async function exportVariant(variant: ResumeVariant) {
+    try {
+      const blob = await apiBlob(`/api/resume-variants/${variant.id}/export`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${variant.title.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "resume-variant"}.html`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not export resume variant.");
+    }
+  }
+
   async function save(item: Application, values: Partial<Application>) {
     setBusy((current) => ({ ...current, [item.id]: "save" }));
     setError("");
@@ -126,6 +202,41 @@ export default function ApplicationsPage() {
         {items.map((item) => <article className="panel application-card" key={item.id}>
           <div className="section-heading"><div><span className={`badge ${item.status}`}>{item.status.replaceAll("_", " ")}</span><h2>{item.job_listings.title}</h2><p className="muted">{item.job_listings.company || "Company not listed"}</p><p className="muted">Application email: {item.job_listings.company_email || "No email address found"}</p></div><a className="inline-link" target="_blank" rel="noreferrer" href={item.job_listings.source_url}>Original listing ↗</a></div>
           {item.last_error && <div className="notice error">{item.last_error}</div>}
+          <button className="button secondary" onClick={() => void toggleVariants(item.id)} style={{ justifySelf: "start" }}>
+            <FileText size={15} />{variantsOpen[item.id] ? "Hide resume variants" : "Tailored resume variants"}
+          </button>
+          {variantsOpen[item.id] && <section className="panel" style={{ background: "#fafcff", padding: 15 }}>
+            <div className="section-heading">
+              <div><h3>Resume variants</h3><p className="muted">Variants select and reorder facts from your saved resume and profile; they do not create new experience or qualifications.</p></div>
+              <button className="button secondary" disabled={variantBusy[item.id] === "create"} onClick={() => void createVariant(item.id)}>
+                {variantBusy[item.id] === "create" ? <LoaderCircle className="spin" size={15} /> : <FilePlus2 size={15} />}
+                Create variant
+              </button>
+            </div>
+            {(variantsById[item.id] || []).length === 0 ? <p className="muted">No tailored resume variants yet.</p> : (
+              <div style={{ display: "grid", gap: 12 }}>
+                {(variantsById[item.id] || []).map((variant) => (
+                  <article key={variant.id} className="panel" style={{ padding: 14 }}>
+                    <div className="row-between">
+                      <div><strong>{variant.title}</strong><span className={`badge ${variant.status}`} style={{ marginLeft: 8 }}>{variant.status}</span></div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        {variant.status !== "reviewed" && <button className="button secondary" disabled={variantBusy[item.id] === variant.id} onClick={() => void markVariantReviewed(item.id, variant)}><FileCheck size={15} />Mark reviewed</button>}
+                        <button className="button secondary" disabled={variant.status !== "reviewed"} onClick={() => void exportVariant(variant)}><Download size={15} />{variant.status === "reviewed" ? "Export HTML" : "Review to export"}</button>
+                      </div>
+                    </div>
+                    <p className="muted" style={{ marginTop: 8 }}>{variant.content.summary}</p>
+                    <div className="keyword-list">{variant.content.skills.map((skill) => <span key={`${variant.id}-${skill}`}>{skill}</span>)}</div>
+                    <details style={{ marginTop: 10 }}>
+                      <summary>Included work and education</summary>
+                      {variant.content.work_experience.map((role, index) => <p key={`${variant.id}-work-${index}`} className="muted"><strong>{role.role}</strong> · {role.company}</p>)}
+                      {variant.content.education.map((school, index) => <p key={`${variant.id}-edu-${index}`} className="muted">{school.degree} {school.field_of_study} · {school.school}</p>)}
+                    </details>
+                    <small className="muted">Export is a printable HTML resume; open it and use Print → Save as PDF.</small>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>}
           <button className="button secondary" onClick={() => void toggleActivity(item.id)} style={{ justifySelf: "start" }}>
             <History size={15} />{activityOpen[item.id] ? "Hide activity" : "Activity and notes"}
           </button>
