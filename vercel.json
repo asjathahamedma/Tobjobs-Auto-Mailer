@@ -1,1 +1,1 @@
-{"framework":"nextjs","installCommand":"cd web && npm ci","buildCommand":"cd web && npm run build","outputDirectory":"web/.next"}
+{"framework":"nextjs","installCommand":"npm --prefix web ci","buildCommand":"npm --prefix web run build","outputDirectory":"web/.next"}

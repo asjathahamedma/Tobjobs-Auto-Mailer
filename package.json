@@ -1,0 +1,15 @@
+{
+  "name": "applypilot",
+  "private": true,
+  "workspaces": ["web", "api", "extension"],
+  "scripts": {
+    "build": "npm --prefix web run build",
+    "dev": "npm --prefix web run dev",
+    "start": "npm --prefix web run start"
+  },
+  "dependencies": {
+    "next": "14.2.35",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}
