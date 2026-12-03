@@ -1,0 +1,1 @@
+{"name":"applypilot-extension","private":true,"scripts":{"dev":"vite","build":"tsc -b && vite build","lint":"tsc --noEmit"},"devDependencies":{"@types/chrome":"^0.0.287","@types/node":"^22","typescript":"^5","vite":"^6"},"dependencies":{}}

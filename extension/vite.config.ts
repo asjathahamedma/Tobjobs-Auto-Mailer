@@ -1,0 +1,1 @@
+import {defineConfig} from 'vite';export default defineConfig({build:{outDir:'dist',emptyOutDir:true,rollupOptions:{input:{popup:'popup.html',background:'src/background.ts',linkedin:'src/content/linkedin.ts',indeed:'src/content/indeed.ts',greenhouse:'src/content/greenhouse.ts',lever:'src/content/lever.ts'}}}});

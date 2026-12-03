@@ -1,0 +1,2 @@
+chrome.storage.local.get(['paused','status','todayCount'],v=>{const paused=Boolean(v.paused);document.querySelector('#status')!.textContent=paused?'Paused':String(v.status||'Ready');document.querySelector('#count')!.textContent=`${v.todayCount||0} applied`;document.querySelector('#pause')!.textContent=paused?'Resume':'Pause'});
+document.querySelector('#pause')!.addEventListener('click',()=>chrome.storage.local.get(['paused'],v=>{const paused=!Boolean(v.paused);chrome.storage.local.set({paused,status:paused?'Paused':'Ready'});location.reload()}));

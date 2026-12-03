@@ -1,26 +1,18 @@
-# Environment and secrets
+# Environment files
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-# Python
-.venv/
-.python/
-venv/
-__pycache__/
-*.pyc
-
-# Next.js / Node
 node_modules/
-.next/
-out/
-*.tsbuildinfo
-
-# User data and logs
-data/
-logs/
-resumes/
-*.pdf
-
-# Build artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 dist/
+build/
+.next/
+coverage/
+*.log
+.DS_Store
+playwright-report/
+test-results/

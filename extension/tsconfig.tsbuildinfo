@@ -1,0 +1,1 @@
+{"root":["./src/apply.ts","./src/background.ts","./src/platforms.ts","./src/popup.ts","./src/content/greenhouse.ts","./src/content/indeed.ts","./src/content/lever.ts","./src/content/linkedin.ts","./vite.config.ts"],"version":"5.9.3"}

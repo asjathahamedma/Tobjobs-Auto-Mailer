@@ -1,0 +1,2 @@
+chrome.runtime.onInstalled.addListener(()=>chrome.storage.local.set({paused:false,status:'Ready'}));
+chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{if(message.type==='log')fetch(import.meta.env.VITE_API_URL+'/applications/log',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${message.token}`},body:JSON.stringify(message.payload)}).then(r=>r.json()).then(sendResponse).catch(e=>sendResponse({error:String(e)}));return true});
