@@ -1,15 +1,1 @@
-{
-  "name": "applypilot",
-  "private": true,
-  "workspaces": ["web", "api", "extension"],
-  "scripts": {
-    "build": "npm --prefix web run build",
-    "dev": "npm --prefix web run dev",
-    "start": "npm --prefix web run start"
-  },
-  "dependencies": {
-    "next": "14.2.35",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
-  }
-}
+{"name":"applypilot-web","private":true,"scripts":{"dev":"next dev","build":"next build","lint":"next lint","start":"next start","format":"prettier --write ."},"dependencies":{"@supabase/ssr":"^0.5.2","@supabase/supabase-js":"^2.46.1","@tanstack/react-table":"^8.20.5","lucide-react":"^0.468.0","next":"^14.2.21","react":"^18.3.1","react-dom":"^18.3.1","recharts":"^2.13.3"},"devDependencies":{"@types/node":"^22","@types/react":"^18","@types/react-dom":"^18","eslint":"^8","eslint-config-next":"^14","prettier":"^3","typescript":"^5","tailwindcss":"^3.4.17","postcss":"^8.4.49","autoprefixer":"^10.4.20"}}
