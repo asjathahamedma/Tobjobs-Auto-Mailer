@@ -33,6 +33,15 @@ async def lifespan(app:FastAPI):
 
 app=FastAPI(title='ApplyPilot API',version='1.0.0',lifespan=lifespan)
 s=get_settings()
+
+@app.middleware('http')
+async def strip_api_prefix(request, call_next):
+    path=request.scope.get('path','')
+    if path.startswith('/api/'):
+        request.scope['path']=path[4:] or '/'
+        request.scope['raw_path']=request.scope['path'].encode()
+    return await call_next(request)
+
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in s.allowed_origins.split(',')],allow_credentials=True,allow_methods=['*'],allow_headers=['*'])
 
 def db()->SupabaseRest:return SupabaseRest()
